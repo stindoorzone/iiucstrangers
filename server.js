@@ -1,18 +1,19 @@
 const express = require('express');
 const http = require('http');
 const crypto = require('crypto');
-const path = require('path');
 const { Server } = require('socket.io');
 const { checkMessage } = require('./filter');
 
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
-app.use(express.static(path.join(__dirname, 'public')));
 app.get('/healthz', (_req, res) => res.send('ok'));
 
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 4096 });
+const io = new Server(server, {
+  maxHttpBufferSize: 4096,
+  cors: { origin: ['https://stindoorzone.github.io'] },
+});
 
 const MAX_LEN = 500;
 const REPORTS_TO_BAN = 3;
