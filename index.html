@@ -65,7 +65,7 @@ form .btn{padding:10px 14px}
 <main id="home" class="screen on">
   <div class="center">
     <div class="online" id="online">connecting…</div>
-    <h1 class="brand">iiucstrangers</h1>
+    <h1 class="brand">IIUC Strangers</h1>
     <p class="lead">Talk to a random stranger from campus. No signup, no names. Skip, and the chat is gone.</p>
     <ul class="rules">
       <li>18+ only</li>
@@ -113,10 +113,12 @@ form .btn{padding:10px 14px}
   </div>
 </main>
 
-<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
 <script>
+// Paste your Render address here (no slash at the end).
+const SERVER_URL = 'https://YOUR-APP.onrender.com';
 const $ = (s) => document.querySelector(s);
-const socket = io();
+const socket = io(SERVER_URL);
 const screens = { home: $('#home'), wait: $('#wait'), chat: $('#chat'), left: $('#left') };
 const log = $('#log');
 let state = 'home';
