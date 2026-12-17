@@ -21,6 +21,8 @@ const BAN_MS = 30 * 60 * 1000;
 const REMATCH_BLOCK_MS = 20 * 1000;
 
 // All in memory. No messages, no database.
+let lastId = 0;
+const slots = new Map(); // "token:side" -> Set of socket ids (saved strangers)
 const queue = [];
 const partners = new Map(); // socket.id -> partner socket.id
 const reports = new Map(); // ipHash -> { reporters:Set, until, at }
@@ -55,17 +57,55 @@ const recentlyMet = (a, b) =>
   (a.data.last === b.id && Date.now() - a.data.lastAt < REMATCH_BLOCK_MS) ||
   (b.data.last === a.id && Date.now() - b.data.lastAt < REMATCH_BLOCK_MS);
 
-function pair(a, b) {
+const other = (side) => (side === 'a' ? 'b' : 'a');
+const socketsFor = (token, side) =>
+  [...(slots.get(`${token}:${side}`) || [])].map((id) => io.sockets.sockets.get(id)).filter(Boolean);
+
+// Tell the other person in a saved pair whether this side is online.
+function announce(token, side) {
+  const online = socketsFor(token, side).length > 0;
+  for (const s of socketsFor(token, other(side))) s.emit('friend-status', { token, online });
+}
+
+function setFriends(socket, list) {
+  const old = socket.data.friends;
+  socket.data.friends = new Map(list);
+  for (const [token, side] of old) {
+    const key = `${token}:${side}`;
+    const set = slots.get(key);
+    if (set) { set.delete(socket.id); if (!set.size) slots.delete(key); }
+  }
+  for (const [token, side] of socket.data.friends) {
+    const key = `${token}:${side}`;
+    if (!slots.has(key)) slots.set(key, new Set());
+    slots.get(key).add(socket.id);
+  }
+  for (const [token, side] of new Map([...old, ...socket.data.friends])) announce(token, side);
+}
+
+function cancelCall(socket) {
+  const c = socket.data.calling;
+  if (!c) return;
+  socket.data.calling = null;
+  const target = io.sockets.sockets.get(c.to);
+  if (target) target.emit('call-cancelled');
+}
+
+function pair(a, b, friend) {
+  cancelCall(a);
+  cancelCall(b);
+  a.data.fav = b.data.fav = null;
   partners.set(a.id, b.id);
   partners.set(b.id, a.id);
   a.data.last = b.id;
   b.data.last = a.id;
   a.data.lastAt = b.data.lastAt = Date.now();
-  a.emit('matched');
-  b.emit('matched');
+  a.emit('matched', { friend });
+  b.emit('matched', { friend });
 }
 
 function find(socket) {
+  cancelCall(socket);
   leave(socket, true);
   removeFromQueue(socket.id);
   for (let i = 0; i < queue.length; i++) {
@@ -86,6 +126,61 @@ io.on('connection', (socket) => {
   socket.data.ip = ipHash(socket);
   socket.data.times = [];
   socket.data.reportedFor = null;
+  socket.data.friends = new Map();
+
+  socket.on('friends', (list, cb) => {
+    if (!Array.isArray(list) || typeof cb !== 'function') return;
+    const clean = list
+      .slice(0, 20)
+      .filter((f) => f && /^[0-9a-f]{32}$/.test(f.token) && (f.side === 'a' || f.side === 'b'))
+      .map((f) => [f.token, f.side]);
+    setFriends(socket, clean);
+    cb(clean.filter(([t, s]) => socketsFor(t, other(s)).length).map(([t]) => t));
+  });
+
+  // A pair is saved only when both people ask for it.
+  socket.on('fav', () => {
+    const pid = partners.get(socket.id);
+    const mate = pid && io.sockets.sockets.get(pid);
+    if (!mate || socket.data.fav === pid) return;
+    socket.data.fav = pid;
+    if (mate.data.fav !== socket.id) return mate.emit('fav-request');
+    const token = crypto.randomBytes(16).toString('hex');
+    socket.emit('friend-added', { token, side: 'a' });
+    mate.emit('friend-added', { token, side: 'b' });
+  });
+
+  socket.on('call', (token, cb) => {
+    if (typeof cb !== 'function') return;
+    cancelCall(socket);
+    leave(socket, true);
+    removeFromQueue(socket.id);
+    const side = socket.data.friends.get(token);
+    if (!side) return cb({ error: 'Not saved.' });
+    if (banMinutes(socket)) return cb({ error: 'You are blocked for a while.' });
+    const all = socketsFor(token, other(side));
+    if (!all.length) return cb({ error: 'They are offline.' });
+    const target = all.reverse().find((s) => !partners.has(s.id) && !banMinutes(s));
+    if (!target) return cb({ error: 'They are busy right now.' });
+    socket.data.calling = { token, to: target.id };
+    target.emit('incoming', token);
+    cb({ ok: true });
+  });
+
+  socket.on('answer', (token, yes) => {
+    const side = socket.data.friends.get(token);
+    if (!side) return;
+    const caller = socketsFor(token, other(side)).find(
+      (s) => s.data.calling && s.data.calling.to === socket.id && s.data.calling.token === token
+    );
+    if (!caller) return yes === true && socket.emit('call-failed');
+    caller.data.calling = null;
+    if (yes !== true) return caller.emit('declined');
+    if (banMinutes(socket) || banMinutes(caller)) return caller.emit('declined');
+    leave(socket, true);
+    removeFromQueue(socket.id);
+    pair(caller, socket, token);
+  });
   io.emit('online', io.engine.clientsCount);
 
   socket.on('find', (opts) => {
@@ -96,11 +191,13 @@ io.on('connection', (socket) => {
   });
 
   socket.on('stop', () => {
+    cancelCall(socket);
     leave(socket, true);
     removeFromQueue(socket.id);
   });
 
-  socket.on('message', (text, cb) => {
+  socket.on('message', (text, reply, cb) => {
+    if (typeof reply === 'function') cb = reply; // pages cached from before replies
     const done = typeof cb === 'function' ? cb : () => {};
     const pid = partners.get(socket.id);
     if (!pid || typeof text !== 'string') return done({ error: 'Not connected.' });
@@ -117,8 +214,11 @@ io.on('connection', (socket) => {
     const problem = checkMessage(text);
     if (problem) return done({ error: problem });
 
-    io.to(pid).emit('message', text);
-    done({ ok: true });
+    // Only the id of the quoted message is passed on, never quoted text,
+    // so nobody can fake what the other person said or skip the filter.
+    const id = ++lastId;
+    io.to(pid).emit('message', text, { id, reply: Number.isInteger(reply) ? reply : null });
+    done({ ok: true, id });
   });
 
   socket.on('typing', () => {
@@ -146,6 +246,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    cancelCall(socket);
+    setFriends(socket, []);
     leave(socket, true);
     removeFromQueue(socket.id);
     io.emit('online', io.engine.clientsCount);
