@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>iiucstrangers – chat with a random stranger</title>
+<meta name="description" content="Anonymous one-to-one text chat made for IIUC students. No signup. Skip and the chat is gone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F4F6F2;--card:#fff;--ink:#13231C;--muted:#5B6B62;--line:#D5DDD3;--green:#0E5C43;--lantern:#E4A63A;--danger:#B3382C}
+@media (prefers-color-scheme:dark){:root{--paper:#0E1813;--card:#16241D;--ink:#E7F0EA;--muted:#93A69B;--line:#27382F;--green:#1F8461;--lantern:#E9B454;--danger:#E0776B}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 "Hind Siliguri",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--lantern);outline-offset:2px}
+.screen{display:none;height:100dvh;flex-direction:column}
+.screen.on{display:flex}
+.brand{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:800;letter-spacing:-.03em}
+
+.center{margin:auto;width:100%;max-width:440px;padding:24px}
+h1.brand{font-size:clamp(2.6rem,13vw,4rem);line-height:1;margin:0 0 14px}
+.lead{margin:0 0 22px;color:var(--muted);font-size:1.05rem}
+.online{display:inline-flex;align-items:center;gap:8px;font-size:.9rem;color:var(--muted);margin-bottom:18px}
+.online::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--lantern)}
+.rules{margin:0 0 22px;padding:0 0 0 18px;color:var(--muted)}
+.rules li{margin:2px 0}
+.check{display:flex;gap:10px;align-items:flex-start;margin-bottom:16px;cursor:pointer}
+.check input{width:20px;height:20px;margin-top:3px;accent-color:var(--green)}
+.btn{border:0;border-radius:12px;padding:12px 18px;font-weight:600;background:var(--green);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.full{width:100%;font-size:1.05rem}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+
+.wait .center,.left .center{text-align:center}
+.pulse{width:14px;height:14px;border-radius:50%;background:var(--lantern);margin:0 auto 18px;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.9);opacity:.35}}
+h2{font-size:1.4rem;margin:0 0 6px}
+.left .row,.wait .row{justify-content:center;margin-top:18px}
+
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--card)}
+.bar .brand{font-size:1.15rem}
+.status{font-size:.85rem;color:var(--muted);min-height:1.3em}
+.bar .btn{padding:6px 12px;font-size:.9rem}
+#log{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:8px}
+.msg,.note{transition:opacity .4s,filter .4s,transform .4s}
+.msg{max-width:78%;width:fit-content;padding:8px 13px;border-radius:16px;overflow-wrap:anywhere}
+.msg.me{margin-left:auto;background:var(--green);color:#fff;border-bottom-right-radius:4px}
+.msg.them{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.note{text-align:center;font-size:.85rem;color:var(--muted);padding:4px 0}
+.note.warn{color:var(--danger)}
+.vanish .msg,.vanish .note{opacity:0;filter:blur(6px);transform:translateY(-8px)}
+form{display:flex;gap:8px;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card)}
+form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--paper)}
+form .btn{padding:10px 14px}
+@media (prefers-reduced-motion:reduce){.msg,.note{transition:none}.pulse{animation:none}}
+</style>
+</head>
+<body>
+
+<main id="home" class="screen on">
+  <div class="center">
+    <div class="online" id="online">connecting…</div>
+    <h1 class="brand">iiucstrangers</h1>
+    <p class="lead">Talk to a random stranger from campus. No signup, no names. Skip, and the chat is gone.</p>
+    <ul class="rules">
+      <li>18+ only</li>
+      <li>Text only, no links</li>
+      <li>No abusive or sexual talk</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="adult"><span>I'm 18 or older and I'll follow these rules.</span></label>
+    <button class="btn full" id="start" disabled>Start chatting</button>
+  </div>
+</main>
+
+<main id="wait" class="screen wait">
+  <div class="center">
+    <div class="pulse"></div>
+    <h2>Looking for a stranger…</h2>
+    <p class="lead">This usually takes a few seconds.</p>
+    <div class="row"><button class="btn ghost" id="cancel">Cancel</button></div>
+  </div>
+</main>
+
+<main id="chat" class="screen">
+  <header class="bar">
+    <div><div class="brand">iiucstrangers</div><div class="status" id="status"></div></div>
+    <div class="row">
+      <button class="btn ghost" id="report">Report</button>
+      <button class="btn ghost" id="leave">Leave</button>
+    </div>
+  </header>
+  <div id="log" role="log" aria-live="polite"></div>
+  <form id="form" autocomplete="off">
+    <button type="button" class="btn ghost" id="skip">Skip</button>
+    <input id="msg" maxlength="500" placeholder="Type a message" enterkeyhint="send" aria-label="Message">
+    <button class="btn" type="submit">Send</button>
+  </form>
+</main>
+
+<main id="left" class="screen left">
+  <div class="center">
+    <h2 id="leftTitle">Stranger skipped.</h2>
+    <p class="lead">The chat is gone. Nothing was saved.</p>
+    <div class="row">
+      <button class="btn" id="again">Find someone new</button>
+      <button class="btn ghost" id="home2">Home</button>
+    </div>
+  </div>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const socket = io();
+const screens = { home: $('#home'), wait: $('#wait'), chat: $('#chat'), left: $('#left') };
+const log = $('#log');
+let state = 'home';
+let typingTimer, lastTyping = 0, reportTimer;
+
+function show(name) {
+  state = name;
+  for (const k in screens) screens[k].classList.toggle('on', k === name);
+  if (name === 'chat') $('#msg').focus();
+}
+
+function note(text, warn) {
+  const d = document.createElement('div');
+  d.className = 'note' + (warn ? ' warn' : '');
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+function bubble(text, who) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + who;
+  d.textContent = text; // textContent only, never HTML
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+// Everything in the chat dissolves, then is removed for good.
+function wipe(next) {
+  log.classList.add('vanish');
+  setTimeout(() => {
+    log.innerHTML = '';
+    log.classList.remove('vanish');
+    $('#status').textContent = '';
+    next();
+  }, 400);
+}
+
+function showLeft(title) {
+  $('#leftTitle').textContent = title;
+  show('left');
+}
+
+function start() {
+  try { localStorage.setItem('iiucs_ok', '1'); } catch (e) {}
+  socket.emit('find', { adult: true });
+  show('wait');
+}
+
+const adult = $('#adult');
+try { adult.checked = localStorage.getItem('iiucs_ok') === '1'; } catch (e) {}
+const sync = () => ($('#start').disabled = !adult.checked);
+adult.addEventListener('change', sync);
+sync();
+
+$('#start').onclick = start;
+$('#again').onclick = start;
+$('#home2').onclick = () => show('home');
+$('#cancel').onclick = () => { socket.emit('stop'); show('home'); };
+$('#skip').onclick = () => { socket.emit('stop'); wipe(start); };
+$('#leave').onclick = () => { socket.emit('stop'); wipe(() => show('home')); };
+
+$('#report').onclick = (e) => {
+  const b = e.currentTarget;
+  if (b.dataset.sure !== '1') {
+    b.dataset.sure = '1';
+    b.textContent = 'Sure?';
+    reportTimer = setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Report'; }, 3000);
+    return;
+  }
+  clearTimeout(reportTimer);
+  b.dataset.sure = '';
+  b.textContent = 'Report';
+  socket.emit('report');
+  note('Reported. You can skip this person any time.');
+};
+
+$('#form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('#msg');
+  const text = input.value.trim();
+  if (!text || state !== 'chat') return;
+  socket.emit('message', text, (res) => {
+    if (res && res.ok) {
+      bubble(text, 'me');
+      input.value = '';
+    } else {
+      note((res && res.error) || 'Message not sent.', true);
+    }
+  });
+});
+
+$('#msg').addEventListener('input', () => {
+  const now = Date.now();
+  if (now - lastTyping > 2000) { lastTyping = now; socket.emit('typing'); }
+});
+
+socket.on('online', (n) => ($('#online').textContent = n + ' online'));
+socket.on('waiting', () => show('wait'));
+socket.on('matched', () => {
+  log.innerHTML = '';
+  show('chat');
+  $('#status').textContent = 'Connected to a stranger';
+  note("You're connected. Say hi.");
+});
+socket.on('message', (text) => { if (state === 'chat') bubble(text, 'them'); });
+socket.on('typing', () => {
+  if (state !== 'chat') return;
+  $('#status').textContent = 'Stranger is typing…';
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => ($('#status').textContent = 'Connected to a stranger'), 2500);
+});
+socket.on('partner-left', () => { if (state === 'chat') wipe(() => showLeft('Stranger skipped.')); });
+socket.on('banned', (m) => {
+  const go = () => showLeft(`Too many reports. Try again in ${m} minutes.`);
+  state === 'chat' ? wipe(go) : go();
+});
+socket.on('disconnect', () => {
+  const go = () => showLeft('Connection lost.');
+  state === 'chat' ? wipe(go) : state === 'wait' ? go() : null;
+});
+</script>
+</body>
+</html>
