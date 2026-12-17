@@ -21,6 +21,7 @@ button{cursor:pointer}
 .screen.on{display:flex}
 .brand{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:800;letter-spacing:-.03em}
 
+.screen{overflow-y:auto}
 .center{margin:auto;width:100%;max-width:440px;padding:24px}
 h1.brand{font-size:clamp(2.6rem,13vw,4rem);line-height:1;margin:0 0 14px}
 .lead{margin:0 0 22px;color:var(--muted);font-size:1.05rem}
@@ -45,7 +46,7 @@ h2{font-size:1.4rem;margin:0 0 6px}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--card)}
 .bar .brand{font-size:1.15rem}
 .status{font-size:.85rem;color:var(--muted);min-height:1.3em}
-.bar .btn{padding:6px 12px;font-size:.9rem}
+.bar .btn{padding:6px 9px;font-size:.85rem;white-space:nowrap}
 #log{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:8px}
 .msg,.note{transition:opacity .4s,filter .4s,transform .4s}
 .msg{max-width:78%;width:fit-content;padding:8px 13px;border-radius:16px;overflow-wrap:anywhere}
@@ -53,6 +54,25 @@ h2{font-size:1.4rem;margin:0 0 6px}
 .msg.them{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
 .note{text-align:center;font-size:.85rem;color:var(--muted);padding:4px 0}
 .note.warn{color:var(--danger)}
+.msg{cursor:pointer;touch-action:pan-y;flex-shrink:0}
+.msg.swiping{transition:none}
+#log{overflow-x:hidden}
+.friends{margin-top:24px}
+.friends h2{font-size:1.1rem}
+.friend{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.friend .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friend .who small{display:block;color:var(--muted)}
+.friend .who.live small{color:var(--green)}
+.friend .btn{padding:6px 10px;font-size:.85rem}
+.incoming{position:fixed;left:12px;right:12px;top:12px;max-width:420px;margin:auto;background:var(--card);border:2px solid var(--lantern);border-radius:14px;padding:14px;z-index:5}
+.incoming[hidden]{display:none}
+.incoming p{margin:0 0 10px}
+.bar .row{gap:6px;flex-wrap:nowrap}
+.quote{font-size:.82rem;opacity:.8;border-left:3px solid var(--lantern);padding:0 0 0 8px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+.replybar{display:flex;align-items:center;gap:10px;padding:8px 14px 0;background:var(--card);border-top:1px solid var(--line)}
+.replybar[hidden]{display:none}
+.replybar .quote{flex:1;min-width:0;max-width:none;margin:0}
+.replybar button{border:0;background:none;padding:4px 8px;color:var(--muted)}
 .vanish .msg,.vanish .note{opacity:0;filter:blur(6px);transform:translateY(-8px)}
 form{display:flex;gap:8px;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card)}
 form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--paper)}
@@ -74,27 +94,36 @@ form .btn{padding:10px 14px}
     </ul>
     <label class="check"><input type="checkbox" id="adult"><span>I'm 18 or older and I'll follow these rules.</span></label>
     <button class="btn full" id="start" disabled>Start chatting</button>
+    <section class="friends" id="friendsBox" hidden>
+      <h2>Saved strangers</h2>
+      <div id="friendList"></div>
+    </section>
   </div>
 </main>
 
 <main id="wait" class="screen wait">
   <div class="center">
     <div class="pulse"></div>
-    <h2>Looking for a stranger…</h2>
-    <p class="lead">This usually takes a few seconds.</p>
+    <h2 id="waitTitle">Looking for a stranger…</h2>
+    <p class="lead" id="waitText">This usually takes a few seconds.</p>
     <div class="row"><button class="btn ghost" id="cancel">Cancel</button></div>
   </div>
 </main>
 
 <main id="chat" class="screen">
   <header class="bar">
-    <div><div class="brand">iiucstrangers</div><div class="status" id="status"></div></div>
+    <div><div class="brand">iiucstrangers</div><div class="status" id="status"></div><div class="status" id="online2"></div></div>
     <div class="row">
+      <button class="btn ghost" id="fav">☆ Save</button>
       <button class="btn ghost" id="report">Report</button>
       <button class="btn ghost" id="leave">Leave</button>
     </div>
   </header>
   <div id="log" role="log" aria-live="polite"></div>
+  <div class="replybar" id="replybar" hidden>
+    <div class="quote" id="replytext"></div>
+    <button type="button" id="replyx" aria-label="Cancel reply">✕</button>
+  </div>
   <form id="form" autocomplete="off">
     <button type="button" class="btn ghost" id="skip">Skip</button>
     <input id="msg" maxlength="500" placeholder="Type a message" enterkeyhint="send" aria-label="Message">
@@ -113,6 +142,11 @@ form .btn{padding:10px 14px}
   </div>
 </main>
 
+<div class="incoming" id="incoming" role="alertdialog" aria-labelledby="incomingText" hidden>
+  <p id="incomingText"></p>
+  <div class="row"><button class="btn" id="accept">Accept</button><button class="btn ghost" id="decline">Decline</button></div>
+</div>
+
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
 <script>
 // Paste your Render address here (no slash at the end).
@@ -123,6 +157,83 @@ const screens = { home: $('#home'), wait: $('#wait'), chat: $('#chat'), left: $(
 const log = $('#log');
 let state = 'home';
 let typingTimer, lastTyping = 0, reportTimer;
+
+// Saved strangers live only in this browser: { token, side, name }.
+const loadFriends = () => {
+  try { return JSON.parse(localStorage.getItem('iiucs_friends')) || []; } catch (e) { return []; }
+};
+let friends = loadFriends();
+let online = new Set(); // tokens of friends who have the site open
+let current = null;     // token, when chatting with a saved stranger
+
+const friendName = (t) => (friends.find((f) => f.token === t) || {}).name || 'A saved stranger';
+
+function saveFriends() {
+  try { localStorage.setItem('iiucs_friends', JSON.stringify(friends)); }
+  catch (e) { note('This browser could not save it. It will be lost when you close the page.', true); }
+}
+
+function register() {
+  socket.emit('friends', friends.map(({ token, side }) => ({ token, side })), (list) => {
+    online = new Set(list);
+    drawFriends();
+  });
+}
+
+function drawFriends() {
+  $('#friendsBox').hidden = !friends.length;
+  $('#friendList').textContent = '';
+  for (const f of friends) {
+    const row = document.createElement('div');
+    row.className = 'friend';
+    const who = document.createElement('div');
+    const live = online.has(f.token);
+    who.className = 'who' + (live ? ' live' : '');
+    who.textContent = f.name;
+    const sm = document.createElement('small');
+    sm.textContent = live ? '● online' : 'offline';
+    who.appendChild(sm);
+    row.appendChild(who);
+    const button = (text, label, fn, cls) => {
+      const b = document.createElement('button');
+      b.className = 'btn' + (cls || ' ghost');
+      b.textContent = text;
+      b.setAttribute('aria-label', label);
+      b.onclick = fn;
+      row.appendChild(b);
+      return b;
+    };
+    button('Chat', 'Chat with ' + f.name, () => call(f.token), ' ').disabled = !live || !adult.checked;
+    button('✎', 'Rename ' + f.name, () => {
+      const name = (prompt('Name for this stranger (only you see it):', f.name) || '').trim().slice(0, 24);
+      if (name) { f.name = name; saveFriends(); drawFriends(); }
+    });
+    button('✕', 'Remove ' + f.name, () => {
+      if (!confirm('Remove ' + f.name + '? You cannot get them back.')) return;
+      friends = friends.filter((x) => x !== f);
+      saveFriends(); register(); drawFriends();
+    });
+    $('#friendList').appendChild(row);
+  }
+}
+
+function waitScreen(title, text) {
+  $('#waitTitle').textContent = title;
+  $('#waitText').textContent = text;
+  show('wait');
+}
+
+function call(token) {
+  waitScreen('Calling ' + friendName(token) + '…', 'Waiting for them to accept.');
+  socket.emit('call', token, (res) => {
+    if (res && res.error) showLeft(res.error);
+  });
+}
+
+function favButton(text, off) {
+  $('#fav').textContent = text;
+  $('#fav').disabled = off;
+}
 
 function show(name) {
   state = name;
@@ -138,19 +249,67 @@ function note(text, warn) {
   log.scrollTop = log.scrollHeight;
 }
 
-function bubble(text, who) {
+// Messages of the current chat, so a reply can show what it answers.
+const seen = new Map(); // message id -> { text, who }
+let replyTo = null;
+
+const label = (m) => (m.who === 'me' ? 'You: ' : 'Stranger: ') + m.text;
+
+function setReply(id) {
+  replyTo = id;
+  $('#replybar').hidden = id === null;
+  if (id === null) return;
+  $('#replytext').textContent = label(seen.get(id));
+  $('#msg').focus();
+}
+
+function bubble(text, who, id, reply) {
+  seen.set(id, { text, who });
   const d = document.createElement('div');
   d.className = 'msg ' + who;
-  d.textContent = text; // textContent only, never HTML
+  d.tabIndex = 0;
+  d.title = 'Swipe right to reply';
+  if (seen.has(reply)) {
+    const q = document.createElement('div');
+    q.className = 'quote';
+    q.textContent = label(seen.get(reply));
+    d.appendChild(q);
+  }
+  d.appendChild(document.createTextNode(text)); // text only, never HTML
+  // Touch: slide the message to the right. Mouse: click it.
+  let x0 = null, y0 = 0, dx = 0, kind = 'mouse';
+  const reset = () => { x0 = null; dx = 0; d.classList.remove('swiping'); d.style.transform = ''; };
+  d.onpointerdown = (e) => {
+    kind = e.pointerType;
+    if (kind !== 'mouse') { x0 = e.clientX; y0 = e.clientY; }
+  };
+  d.onpointermove = (e) => {
+    if (x0 === null) return;
+    const x = e.clientX - x0;
+    if (x < 10 || x < Math.abs(e.clientY - y0)) return;
+    dx = Math.min(x, 80);
+    d.classList.add('swiping');
+    d.style.transform = `translateX(${dx}px)`;
+  };
+  d.onpointerup = () => { if (dx > 50) setReply(id); reset(); };
+  d.onpointercancel = reset;
+  d.onclick = () => { if (kind === 'mouse') setReply(id); };
+  d.onkeydown = (e) => { if (e.key === 'Enter') setReply(id); };
   log.appendChild(d);
   log.scrollTop = log.scrollHeight;
+}
+
+function clearChat() {
+  log.innerHTML = '';
+  seen.clear();
+  setReply(null);
 }
 
 // Everything in the chat dissolves, then is removed for good.
 function wipe(next) {
   log.classList.add('vanish');
   setTimeout(() => {
-    log.innerHTML = '';
+    clearChat();
     log.classList.remove('vanish');
     $('#status').textContent = '';
     next();
@@ -165,14 +324,56 @@ function showLeft(title) {
 function start() {
   try { localStorage.setItem('iiucs_ok', '1'); } catch (e) {}
   socket.emit('find', { adult: true });
-  show('wait');
+  waitScreen('Looking for a stranger…', 'This usually takes a few seconds.');
 }
 
 const adult = $('#adult');
 try { adult.checked = localStorage.getItem('iiucs_ok') === '1'; } catch (e) {}
 const sync = () => ($('#start').disabled = !adult.checked);
-adult.addEventListener('change', sync);
+adult.addEventListener('change', () => { sync(); drawFriends(); });
 sync();
+
+drawFriends();
+socket.on('connect', register);
+window.addEventListener('storage', () => { friends = loadFriends(); register(); drawFriends(); });
+socket.on('friend-status', ({ token, online: on }) => {
+  on ? online.add(token) : online.delete(token);
+  drawFriends();
+});
+
+$('#fav').onclick = () => {
+  if (friends.length >= 20) return note('You can save up to 20 strangers. Remove one first.', true);
+  socket.emit('fav');
+  favButton('☆ Sent', true);
+  note('If they tap Save too, you can chat again later.');
+};
+socket.on('fav-request', () => note('Stranger wants to save this chat partner. Tap ☆ Save if you agree.'));
+socket.on('friend-added', ({ token, side }) => {
+  friends.push({ token, side, name: 'Stranger ' + (friends.length + 1) });
+  current = token;
+  favButton('★ Saved', true);
+  note('Saved. Find them on the home page as "' + friendName(token) + '".');
+  saveFriends(); register(); drawFriends();
+});
+
+let ringing = null;
+const hideIncoming = () => { ringing = null; $('#incoming').hidden = true; };
+socket.on('incoming', (token) => {
+  ringing = token;
+  $('#incomingText').textContent = friendName(token) + ' wants to chat.';
+  $('#incoming').hidden = false;
+});
+socket.on('call-cancelled', hideIncoming);
+socket.on('call-failed', () => showLeft('They are no longer waiting.'));
+socket.on('declined', () => { if (state === 'wait') showLeft('They declined.'); });
+$('#accept').onclick = () => {
+  if (!adult.checked) { hideIncoming(); return show('home'); }
+  const token = ringing;
+  hideIncoming();
+  if (state === 'chat') socket.emit('stop');
+  socket.emit('answer', token, true);
+};
+$('#decline').onclick = () => { socket.emit('answer', ringing, false); hideIncoming(); };
 
 $('#start').onclick = start;
 $('#again').onclick = start;
@@ -201,9 +402,11 @@ $('#form').addEventListener('submit', (e) => {
   const input = $('#msg');
   const text = input.value.trim();
   if (!text || state !== 'chat') return;
-  socket.emit('message', text, (res) => {
+  const reply = replyTo;
+  socket.emit('message', text, reply, (res) => {
     if (res && res.ok) {
-      bubble(text, 'me');
+      bubble(text, 'me', res.id, reply);
+      setReply(null);
       input.value = '';
     } else {
       note((res && res.error) || 'Message not sent.', true);
@@ -216,20 +419,25 @@ $('#msg').addEventListener('input', () => {
   if (now - lastTyping > 2000) { lastTyping = now; socket.emit('typing'); }
 });
 
-socket.on('online', (n) => ($('#online').textContent = n + ' online'));
-socket.on('waiting', () => show('wait'));
-socket.on('matched', () => {
-  log.innerHTML = '';
-  show('chat');
-  $('#status').textContent = 'Connected to a stranger';
-  note("You're connected. Say hi.");
+socket.on('online', (n) => {
+  $('#online').textContent = $('#online2').textContent = n + ' online';
 });
-socket.on('message', (text) => { if (state === 'chat') bubble(text, 'them'); });
+socket.on('waiting', () => show('wait'));
+socket.on('matched', (m) => {
+  clearChat();
+  hideIncoming();
+  current = (m && m.friend) || null;
+  favButton(current ? '★ Saved' : '☆ Save', !!current);
+  show('chat');
+  $('#status').textContent = 'Connected to ' + (current ? friendName(current) : 'a stranger');
+  note("You're connected. Say hi. Slide a message right to reply.");
+});
+socket.on('message', (text, m) => { if (state === 'chat') bubble(text, 'them', m.id, m.reply); });
 socket.on('typing', () => {
   if (state !== 'chat') return;
   $('#status').textContent = 'Stranger is typing…';
   clearTimeout(typingTimer);
-  typingTimer = setTimeout(() => ($('#status').textContent = 'Connected to a stranger'), 2500);
+  typingTimer = setTimeout(() => ($('#status').textContent = 'Connected to ' + (current ? friendName(current) : 'a stranger')), 2500);
 });
 socket.on('partner-left', () => { if (state === 'chat') wipe(() => showLeft('Stranger skipped.')); });
 socket.on('banned', (m) => {
@@ -237,6 +445,9 @@ socket.on('banned', (m) => {
   state === 'chat' ? wipe(go) : go();
 });
 socket.on('disconnect', () => {
+  hideIncoming();
+  online.clear();
+  drawFriends();
   const go = () => showLeft('Connection lost.');
   state === 'chat' ? wipe(go) : state === 'wait' ? go() : null;
 });
