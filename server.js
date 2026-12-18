@@ -19,6 +19,9 @@ const MAX_LEN = 500;
 const REPORTS_TO_BAN = 3;
 const BAN_MS = 30 * 60 * 1000;
 const REMATCH_BLOCK_MS = 20 * 1000;
+const STRIKES_TO_BAN = 3; //            blocked messages (in the window below) before a ban
+const STRIKE_WINDOW_MS = 10 * 60 * 1000;
+const STRIKE_BAN_MINUTES = [10, 60, 24 * 60]; // 1st ban, 2nd ban, 3rd ban and after
 
 // All in memory. No messages, no database.
 let lastId = 0;
@@ -26,6 +29,7 @@ const slots = new Map(); // "token:side" -> Set of socket ids (saved strangers)
 const queue = [];
 const partners = new Map(); // socket.id -> partner socket.id
 const reports = new Map(); // ipHash -> { reporters:Set, until, at }
+const offences = new Map(); // ipHash -> { strikes:[timestamps], bans, at }
 
 const ipHash = (s) =>
   crypto
@@ -38,6 +42,33 @@ const banMinutes = (s) => {
   const r = reports.get(s.data.ip);
   return r && r.until > Date.now() ? Math.ceil((r.until - Date.now()) / 60000) : 0;
 };
+
+// Same ban list that reports use, so matching and calling already respect it.
+function banIp(ip, minutes) {
+  const r = reports.get(ip) || { reporters: new Set(), until: 0, at: Date.now() };
+  r.until = Date.now() + minutes * 60000;
+  r.at = Date.now();
+  r.why = 'abuse';
+  reports.set(ip, r);
+}
+
+// Called when a message is blocked for abusive words. Returns the warning to show.
+function strike(socket) {
+  const now = Date.now();
+  const o = offences.get(socket.data.ip) || { strikes: [], bans: 0, at: now };
+  o.strikes = o.strikes.filter((t) => now - t < STRIKE_WINDOW_MS);
+  o.strikes.push(now);
+  o.at = now;
+  offences.set(socket.data.ip, o);
+  const left = STRIKES_TO_BAN - o.strikes.length;
+  if (left > 0)
+    return `Message not sent. Abusive or sexual words aren't allowed. Warning: ${left} more and you will be blocked.`;
+  const minutes = STRIKE_BAN_MINUTES[Math.min(o.bans, STRIKE_BAN_MINUTES.length - 1)];
+  o.bans++;
+  o.strikes = [];
+  banIp(socket.data.ip, minutes);
+  return { banned: minutes };
+}
 
 const removeFromQueue = (id) => {
   const i = queue.indexOf(id);
@@ -186,7 +217,7 @@ io.on('connection', (socket) => {
   socket.on('find', (opts) => {
     if (!opts || opts.adult !== true) return;
     const mins = banMinutes(socket);
-    if (mins) return socket.emit('banned', mins);
+    if (mins) return socket.emit('banned', mins, (reports.get(socket.data.ip) || {}).why);
     find(socket);
   });
 
@@ -212,7 +243,15 @@ io.on('connection', (socket) => {
     if (text.length > MAX_LEN) return done({ error: `Max ${MAX_LEN} characters.` });
 
     const problem = checkMessage(text);
-    if (problem) return done({ error: problem });
+    if (problem) {
+      if (problem.kind !== 'abuse') return done({ error: problem.message });
+      const result = strike(socket);
+      if (typeof result === 'string') return done({ error: result });
+      done({ error: 'Blocked for repeated abusive messages.' });
+      leave(socket, true);
+      removeFromQueue(socket.id);
+      return socket.emit('banned', result.banned, 'abuse');
+    }
 
     // Only the id of the quoted message is passed on, never quoted text,
     // so nobody can fake what the other person said or skip the filter.
@@ -257,6 +296,7 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const now = Date.now();
   for (const [k, r] of reports) if (r.until < now && now - r.at > 60 * 60 * 1000) reports.delete(k);
+  for (const [k, o] of offences) if (now - o.at > 24 * 60 * 60 * 1000) offences.delete(k);
 }, 10 * 60 * 1000).unref();
 
 const PORT = process.env.PORT || 3000;
