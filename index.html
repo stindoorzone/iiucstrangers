@@ -39,15 +39,6 @@ h1.brand{font-size:clamp(2.8rem,14vw,4.4rem);line-height:.95;margin:0 0 14px;let
 .online{display:inline-flex;align-items:center;gap:8px;font-size:.88rem;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 10px;margin-bottom:20px;box-shadow:var(--shadow)}
 .online::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green2);box-shadow:0 0 0 3px var(--glow)}
 
-/* hero: two strangers saying hi */
-.hero{display:flex;flex-direction:column;gap:6px;margin:0 0 26px}
-.hb{width:fit-content;max-width:80%;padding:8px 14px;border-radius:18px;font-size:.95rem}
-.hb.them{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px;box-shadow:var(--shadow)}
-.hb.me{align-self:flex-end;background:linear-gradient(135deg,var(--green2),var(--green));color:#fff;border-bottom-right-radius:5px;box-shadow:var(--shadow)}
-.hb.dots{display:flex;gap:4px;padding:11px 14px}
-.hb.dots i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
-.hb.dots i:nth-child(2){animation-delay:.18s}.hb.dots i:nth-child(3){animation-delay:.36s}
-@keyframes blink{0%,60%,100%{opacity:.25;transform:none}30%{opacity:1;transform:translateY(-3px)}}
 
 .rules{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px;padding:0;list-style:none}
 .rules li{font-size:.88rem;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 12px}
@@ -118,6 +109,17 @@ form .send svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;str
 .picker button.on{background:rgba(242,181,68,.4)}
 .picker button:hover{transform:scale(1.2)}
 
+#infoBtn{display:block;margin:0 0 18px}
+.sheet{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.sheet::backdrop{background:rgba(5,15,10,.55)}
+.sheet .in{padding:20px 22px 22px;overflow-y:auto;max-height:calc(100dvh - 34px)}
+.sheet h2{margin:0 0 10px}
+.sheet h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.02rem;margin:18px 0 6px;letter-spacing:-.01em}
+.sheet ul{margin:0;padding:0 0 0 18px;color:var(--muted)}
+.sheet li{margin:4px 0}
+.sheet li b{color:var(--ink);font-weight:600}
+.sheet .btn{margin-top:18px;width:100%}
+
 /* saved strangers */
 .friends{margin-top:26px}
 .friends h2{font-size:1.1rem}
@@ -138,11 +140,7 @@ form .send svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;str
 
 <main id="home" class="screen on">
   <div class="center">
-    <div class="hero" aria-hidden="true">
-      <div class="hb them">hi, who's this?</div>
-      <div class="hb me">just another IIUCian</div>
-      <div class="hb them dots"><i></i><i></i><i></i></div>
-    </div>
+    <button type="button" class="btn ghost" id="infoBtn" aria-haspopup="dialog">Rules &amp; Features</button>
     <div class="online" id="online">connecting…</div>
     <h1 class="brand">IIUC Strangers</h1>
     <p class="lead">Talk to a random stranger from campus. No signup, no names. Skip, and the chat is gone.</p>
@@ -171,7 +169,7 @@ form .send svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;str
 
 <main id="chat" class="screen">
   <header class="bar">
-    <div class="who2"><span class="avatar" aria-hidden="true">?</span><div><div class="brand">IIUC Strangers</div><div class="status" id="status"></div><div class="status" id="online2"></div></div></div>
+    <div class="who2"><span class="avatar" aria-hidden="true">?</span><div><div class="brand">iiucstrangers</div><div class="status" id="status"></div><div class="status" id="online2"></div></div></div>
     <div class="row">
       <button class="btn ghost" id="fav">☆ Save</button>
       <button class="btn ghost" id="report">Report</button>
@@ -201,6 +199,30 @@ form .send svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;str
   </div>
 </main>
 
+<dialog class="sheet" id="info" aria-labelledby="infoTitle">
+  <div class="in">
+    <h2 id="infoTitle">Rules &amp; Features</h2>
+    <h3>Rules</h3>
+    <ul>
+      <li>18+ only.</li>
+      <li>Text only. Links are blocked.</li>
+      <li>No abusive or sexual words, even with changed spellings. Three blocked messages in 10 minutes get you blocked for a while.</li>
+      <li>Don't share personal details. Anything you type reaches the other person.</li>
+      <li>Report anyone who breaks the rules. Several reports block them.</li>
+    </ul>
+    <h3>Features</h3>
+    <ul>
+      <li><b>Anonymous:</b> no signup, no names, no IP address shown.</li>
+      <li><b>Nothing saved:</b> skip or leave and the chat is gone.</li>
+      <li><b>Reply:</b> slide a message to the right, or click it on a computer.</li>
+      <li><b>React:</b> tap ☺ next to a message for love, haha, sad or angry.</li>
+      <li><b>Saved strangers:</b> if you both tap Save, you can chat again later. They stay on this browser only, and they can see when you have the site open.</li>
+      <li><b>Online count:</b> see how many people are on the site now.</li>
+    </ul>
+    <button type="button" class="btn" id="infoClose">Got it</button>
+  </div>
+</dialog>
+
 <div class="incoming" id="incoming" role="alertdialog" aria-labelledby="incomingText" hidden>
   <p id="incomingText"></p>
   <div class="row"><button class="btn" id="accept">Accept</button><button class="btn ghost" id="decline">Decline</button></div>
@@ -213,6 +235,11 @@ const SERVER_URL = 'https://iiucstrangers.onrender.com';
 const $ = (s) => document.querySelector(s);
 const socket = io(SERVER_URL);
 const screens = { home: $('#home'), wait: $('#wait'), chat: $('#chat'), left: $('#left') };
+const info = $('#info');
+$('#infoBtn').onclick = () => info.showModal();
+$('#infoClose').onclick = () => info.close();
+info.addEventListener('click', (e) => { if (e.target === info) info.close(); });
+
 const log = $('#log');
 let state = 'home';
 let typingTimer, lastTyping = 0, reportTimer;
