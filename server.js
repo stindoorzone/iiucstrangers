@@ -260,6 +260,19 @@ io.on('connection', (socket) => {
     done({ ok: true, id });
   });
 
+  // A reaction is only a message id and one of four fixed names, so nothing free-typed passes through.
+  const REACTIONS = new Set(['love', 'haha', 'sad', 'angry']);
+  socket.data.reactTimes = [];
+  socket.on('react', (id, key) => {
+    const pid = partners.get(socket.id);
+    if (!pid || !Number.isInteger(id) || (key !== null && !REACTIONS.has(key))) return;
+    const now = Date.now();
+    socket.data.reactTimes = socket.data.reactTimes.filter((t) => now - t < 5000);
+    if (socket.data.reactTimes.length >= 10) return;
+    socket.data.reactTimes.push(now);
+    io.to(pid).emit('react', id, key);
+  });
+
   socket.on('typing', () => {
     const pid = partners.get(socket.id);
     if (pid) io.to(pid).emit('typing');
