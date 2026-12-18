@@ -73,6 +73,21 @@ h2{font-size:1.4rem;margin:0 0 6px}
 .replybar[hidden]{display:none}
 .replybar .quote{flex:1;min-width:0;max-width:none;margin:0}
 .replybar button{border:0;background:none;padding:4px 8px;color:var(--muted)}
+.msg{position:relative}
+.rbtn{position:absolute;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--muted);padding:0;font-size:.8rem;line-height:1;opacity:.55}
+.msg.me .rbtn{right:100%;margin-right:6px}
+.msg.them .rbtn{left:100%;margin-left:6px}
+.rbtn:hover,.rbtn:focus-visible{opacity:1}
+.reacts{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.reacts:empty{display:none}
+.chip{font-size:.8rem;line-height:1;padding:2px 6px;border-radius:999px;background:rgba(127,127,127,.22)}
+.chip.mine{outline:1.5px solid var(--lantern)}
+@media (pointer:coarse){.msg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}}
+.picker{position:fixed;z-index:6;display:flex;gap:2px;padding:5px 6px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.picker[hidden]{display:none}
+.picker button{border:0;background:none;font-size:1.5rem;line-height:1;padding:4px 6px;border-radius:50%}
+.picker button.on{background:rgba(228,166,58,.35)}
+.picker button:hover{transform:scale(1.2)}
 .vanish .msg,.vanish .note{opacity:0;filter:blur(6px);transform:translateY(-8px)}
 form{display:flex;gap:8px;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card)}
 form input{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--paper)}
@@ -81,6 +96,7 @@ form .btn{padding:10px 14px}
 </style>
 </head>
 <body>
+<div class="picker" id="picker" role="menu" hidden></div>
 
 <main id="home" class="screen on">
   <div class="center">
@@ -263,8 +279,63 @@ function setReply(id) {
   $('#msg').focus();
 }
 
+// Reactions: one per person per message. Tap the same one again to remove it.
+const REACTS = { love: '❤️', haha: '😂', sad: '😢', angry: '😠' };
+const LABELS = { love: 'Love', haha: 'Haha', sad: 'Sad', angry: 'Angry' };
+const picker = $('#picker');
+let pickerFor = null;
+
+function hidePicker() { picker.hidden = true; pickerFor = null; }
+
+function drawReacts(id) {
+  const m = seen.get(id);
+  if (!m || !m.box) return;
+  m.box.textContent = '';
+  const counts = {};
+  for (const who of ['me', 'them']) if (m.react[who]) counts[m.react[who]] = (counts[m.react[who]] || 0) + 1;
+  for (const [key, n] of Object.entries(counts)) {
+    const c = document.createElement('span');
+    c.className = 'chip' + (m.react.me === key ? ' mine' : '');
+    c.textContent = REACTS[key] + (n > 1 ? ' ' + n : '');
+    m.box.appendChild(c);
+  }
+}
+
+function react(id, key) {
+  const m = seen.get(id);
+  if (!m || state !== 'chat') return;
+  m.react.me = m.react.me === key ? null : key;
+  drawReacts(id);
+  socket.emit('react', id, m.react.me);
+}
+
+function showPicker(id, anchor) {
+  const m = seen.get(id);
+  picker.textContent = '';
+  for (const key of Object.keys(REACTS)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = REACTS[key];
+    b.title = b.ariaLabel = LABELS[key];
+    if (m.react.me === key) b.className = 'on';
+    b.onclick = (e) => { e.stopPropagation(); react(id, key); hidePicker(); };
+    picker.appendChild(b);
+  }
+  picker.hidden = false;
+  pickerFor = id;
+  const r = anchor.getBoundingClientRect();
+  const w = picker.offsetWidth, h = picker.offsetHeight;
+  picker.style.top = Math.max(8, r.top - h - 6 < 8 ? r.bottom + 6 : r.top - h - 6) + 'px';
+  picker.style.left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8) + 'px';
+  picker.firstChild.focus();
+}
+
+document.addEventListener('click', (e) => { if (!picker.hidden && !picker.contains(e.target)) hidePicker(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePicker(); });
+$('#log').addEventListener('scroll', hidePicker);
+
 function bubble(text, who, id, reply) {
-  seen.set(id, { text, who });
+  seen.set(id, { text, who, react: { me: null, them: null }, box: null });
   const d = document.createElement('div');
   d.className = 'msg ' + who;
   d.tabIndex = 0;
@@ -276,6 +347,29 @@ function bubble(text, who, id, reply) {
     d.appendChild(q);
   }
   d.appendChild(document.createTextNode(text)); // text only, never HTML
+  const box = document.createElement('div');
+  box.className = 'reacts';
+  d.appendChild(box);
+  seen.get(id).box = box;
+  const rb = document.createElement('button');
+  rb.type = 'button';
+  rb.className = 'rbtn';
+  rb.textContent = '☺';
+  rb.title = rb.ariaLabel = 'React';
+  rb.onclick = (e) => { e.stopPropagation(); showPicker(id, rb); };
+  rb.onpointerdown = (e) => e.stopPropagation();
+  d.appendChild(rb);
+  // Touch: long-press the message to react
+  let hold = null;
+  const stopHold = () => { clearTimeout(hold); hold = null; };
+  d.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || e.target === rb) return;
+    stopHold();
+    hold = setTimeout(() => { hold = null; showPicker(id, d); }, 450);
+  });
+  d.addEventListener('pointermove', (e) => { if (hold && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) stopHold(); });
+  d.addEventListener('pointerup', stopHold);
+  d.addEventListener('pointercancel', stopHold);
   // Touch: slide the message to the right. Mouse: click it.
   let x0 = null, y0 = 0, dx = 0, kind = 'mouse';
   const reset = () => { x0 = null; dx = 0; d.classList.remove('swiping'); d.style.transform = ''; };
@@ -300,6 +394,7 @@ function bubble(text, who, id, reply) {
 }
 
 function clearChat() {
+  hidePicker();
   log.innerHTML = '';
   seen.clear();
   setReply(null);
@@ -430,9 +525,15 @@ socket.on('matched', (m) => {
   favButton(current ? '★ Saved' : '☆ Save', !!current);
   show('chat');
   $('#status').textContent = 'Connected to ' + (current ? friendName(current) : 'a stranger');
-  note("You're connected. Say hi. Slide a message right to reply.");
+  note("You're connected. Say hi. Slide a message right to reply, tap ☺ to react.");
 });
 socket.on('message', (text, m) => { if (state === 'chat') bubble(text, 'them', m.id, m.reply); });
+socket.on('react', (id, key) => {
+  const m = seen.get(id);
+  if (state !== 'chat' || !m) return;
+  m.react.them = REACTS[key] ? key : null;
+  drawReacts(id);
+});
 socket.on('typing', () => {
   if (state !== 'chat') return;
   $('#status').textContent = 'Stranger is typing…';
@@ -440,8 +541,11 @@ socket.on('typing', () => {
   typingTimer = setTimeout(() => ($('#status').textContent = 'Connected to ' + (current ? friendName(current) : 'a stranger')), 2500);
 });
 socket.on('partner-left', () => { if (state === 'chat') wipe(() => showLeft('Stranger skipped.')); });
-socket.on('banned', (m) => {
-  const go = () => showLeft(`Too many reports. Try again in ${m} minutes.`);
+socket.on('banned', (m, why) => {
+  const time = m >= 120 ? Math.round(m / 60) + ' hours' : m + ' minutes';
+  const go = () => showLeft(
+    (why === 'abuse' ? 'Blocked for repeated abusive messages.' : 'Too many reports.') + ` Try again in ${time}.`
+  );
   state === 'chat' ? wipe(go) : go();
 });
 socket.on('disconnect', () => {
