@@ -12,7 +12,7 @@ app.get('/healthz', (_req, res) => res.send('ok'));
 const server = http.createServer(app);
 const io = new Server(server, {
   maxHttpBufferSize: 4096,
-  cors: { origin: ['https://stindoorzone.github.io'] },
+  cors: { origin: ['https://stindoorzone.github.io', 'https://iiucstrangers.github.io'] },
 });
 
 const MAX_LEN = 500;
